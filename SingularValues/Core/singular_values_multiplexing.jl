@@ -76,12 +76,18 @@ function singular_values(G)
     return svd_list
 end
 
-function singular_values_fromG(G)
+# G = S_B' Σ⁺ S_B is PSD by construction, so negative eigenvalues are numerical error.
+# Roundoff-sized ones are clamped to 0; anything larger means the whitening has lost
+# precision, and is reported rather than hidden by taking abs.
+function singular_values_fromG(G, rtol = sqrt(eps(Float64)))
     λ = eigvals(Hermitian(G))
     if length(λ) < size(G, 1)
         λ = vcat(λ, zeros(size(G, 1) - length(λ)))
     end
-    return sort(sqrt.(abs.(λ)))
+    λmax = maximum(λ)
+    nbad = count(<(-rtol * max(λmax, eps(Float64))), λ)
+    nbad > 0 && @warn "G not PSD: $nbad/$(length(λ)) eigenvalues below -rtol*λmax" minimum(λ) λmax rtol maxlog=20
+    return sort(sqrt.(max.(λ, 0)))
 end
 
 ## ======================== Noise whitening =========================
@@ -103,7 +109,7 @@ function set_noise(; ms::MeasurementSet, noise = QDELM.ShotNoise, σ = 1)
 end
 ## ======================== Ensemble average with varying params=========================
 function get_ensemble_average(; nbr_dots_res, qn_res, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     grid = QDELM.generate_grid(2, nbr_dots_res)
     sys = tight_binding_system(grid, qn_res)
     B = QDELM.get_B(sys.Hs_main, sys.H_main)
@@ -136,7 +142,7 @@ end
 
 function get_ensemble_average_sv(;
         nbr_dots_res, qn_res, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     G_avg = get_ensemble_average(
         nbr_dots_res = nbr_dots_res, qn_res = qn_res,
         ham_param_funcs = ham_param_funcs, nbr_samples = nbr_samples,
@@ -146,7 +152,7 @@ end
 
 function get_ensemble_average_sv_params(;
         nbr_dots_res, qn_res, ham_param_func_list, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     map(
         ham_params -> get_ensemble_average_sv(;
             nbr_dots_res = nbr_dots_res, qn_res = qn_res,
@@ -157,7 +163,7 @@ end
 
 function get_ensemble_average_sv_params_settings(;
         settings, ham_param_func_list, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     sv_dict = Dict{Tuple{Int, Int}, Vector{Vector{Float64}}}()
 
     for setting in settings
@@ -173,7 +179,7 @@ end
 ## ======================== Ensemble average with varying qn =========================
 
 function get_ensemble_average_qn(; nbr_dots_res, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     ## Get ensamble average for varying qns. The same Hamiltonians are used for all qns
     grid = QDELM.generate_grid(2, nbr_dots_res)
     n_qn = 2 * nbr_dots_res + 1
@@ -213,7 +219,7 @@ end
 
 function get_ensemble_average_res_qn(;
         nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     # Construct a dictionary to hold the ensemble average for each nbr_dots_res
     ens_avg_dict = Dict{Int, Vector{Matrix{ComplexF64}}}()
     for nbr_dots_res in nbr_dots_res_list
@@ -226,7 +232,7 @@ function get_ensemble_average_res_qn(;
 end
 
 function get_ensemble_average_sv_qn(; nbr_dots_res, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     G_avg = get_ensemble_average_qn(
         nbr_dots_res = nbr_dots_res, ham_param_funcs = ham_param_funcs,
         nbr_samples = nbr_samples, t_func = t_func,
@@ -236,7 +242,7 @@ end
 
 function get_ensemble_average_sv_res_qn(;
         nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
-        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     sv_dict = Dict{Int, Vector{Vector{Float64}}}()
     for nbr_dots_res in nbr_dots_res_list
         sv_dict[nbr_dots_res] = get_ensemble_average_sv_qn(
@@ -252,7 +258,7 @@ end
 "Singular values per noise model: noise_model => (nbr_dots_res => [sv for each qn])."
 function get_ensemble_average_sv_res_qn_noise(;
         noise_models, nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
-        msf = QDELM.ChargeMeasurements012, b = 0.0147)
+        msf = QDELM.ChargeMeasurements01, b = 0.0147)
     return Dict(
         noise_model => get_ensemble_average_sv_res_qn(;
             nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
