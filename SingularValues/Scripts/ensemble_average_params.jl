@@ -1,15 +1,15 @@
 includet("..\\Plots\\ensemble_average_params.jl")
 
 #LOAD DATA
-sv_list_setting_so = load("SingularValues\\Data\\sv_list_setting_res2_so.jld2", "sv_list_setting_so")
-sv_list_setting_t = load("SingularValues\\Data\\sv_list_setting_res2_t.jld2", "sv_list_setting_t")
+sv_list_setting_so = load("SingularValues\\Data\\sv_list_setting_so.jld2", "sv_list_setting_so")
+sv_list_setting_t = load("SingularValues\\Data\\sv_list_setting_t.jld2", "sv_list_setting_t")
 sv_list_setting_u_intra = load(
-    "SingularValues\\Data\\sv_list_setting_res2_u_intra.jld2", "sv_list_setting_u_intra")
+    "SingularValues\\Data\\sv_list_setting_u_intra.jld2", "sv_list_setting_u_intra")
 sv_list_setting_u_inter = load(
-    "SingularValues\\Data\\sv_list_setting_res2_u_inter.jld2", "sv_list_setting_u_inter")
-sv_list_setting_ϵ = load("SingularValues\\Data\\sv_list_setting_res2_ϵ.jld2", "sv_list_setting_ϵ")
-sv_list_setting_ϵb = load("SingularValues\\Data\\sv_list_setting_res2_ϵb.jld2", "sv_list_setting_ϵb")
-parameter_range = load("SingularValues\\Data\\sv_list_setting_res2_so.jld2", "parameter_range")
+    "SingularValues\\Data\\sv_list_setting_u_inter.jld2", "sv_list_setting_u_inter")
+sv_list_setting_ϵ = load("SingularValues\\Data\\sv_list_setting_ϵ.jld2", "sv_list_setting_ϵ")
+sv_list_setting_ϵb = load("SingularValues\\Data\\sv_list_setting_ϵb.jld2", "sv_list_setting_ϵb")
+parameter_range = load("SingularValues\\Data\\sv_list_setting_so.jld2", "parameter_range")
 
 ## PLOT
 figssv = Figure(size = (900, 600))

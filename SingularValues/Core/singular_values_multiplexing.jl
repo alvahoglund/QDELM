@@ -1,4 +1,4 @@
-using QDELM, LinearAlgebra, Random
+using QDELM, LinearAlgebra, Random, Statistics
 
 # Set BLAS to single-threaded to avoid oversubscription
 BLAS.set_num_threads(1)
@@ -140,29 +140,42 @@ function get_ensemble_average(; nbr_dots_res, qn_res, ham_param_funcs, nbr_sampl
     return G_avg
 end
 
+"""
+Elementwise median over `nbr_samples_median` independent ensemble averages, each taken
+over `nbr_samples_mean` samples. Robust to the rare heavy-tailed draw that can dominate
+a single mean. `nbr_samples_median = 1` reproduces the plain ensemble average.
+"""
+median_sv(sv_repeats) = map(median, eachrow(stack(sv_repeats)))
+
 function get_ensemble_average_sv(;
-        nbr_dots_res, qn_res, ham_param_funcs, nbr_samples, t_func,
+        nbr_dots_res, qn_res, ham_param_funcs, nbr_samples_mean,
+        nbr_samples_median = 1, t_func,
         noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
-    G_avg = get_ensemble_average(
-        nbr_dots_res = nbr_dots_res, qn_res = qn_res,
-        ham_param_funcs = ham_param_funcs, nbr_samples = nbr_samples,
-        t_func = t_func, noise_model = noise_model, msf = msf, b = b)
-    return singular_values_fromG(G_avg)
+    sv_repeats = map(1:nbr_samples_median) do _
+        G_avg = get_ensemble_average(
+            nbr_dots_res = nbr_dots_res, qn_res = qn_res,
+            ham_param_funcs = ham_param_funcs, nbr_samples = nbr_samples_mean,
+            t_func = t_func, noise_model = noise_model, msf = msf, b = b)
+        singular_values_fromG(G_avg)
+    end
+    return median_sv(sv_repeats)
 end
 
 function get_ensemble_average_sv_params(;
-        nbr_dots_res, qn_res, ham_param_func_list, nbr_samples, t_func,
+        nbr_dots_res, qn_res, ham_param_func_list, nbr_samples_mean,
+        nbr_samples_median = 1, t_func,
         noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     map(
         ham_params -> get_ensemble_average_sv(;
             nbr_dots_res = nbr_dots_res, qn_res = qn_res,
-            ham_param_funcs = ham_params, nbr_samples = nbr_samples,
+            ham_param_funcs = ham_params, nbr_samples_mean = nbr_samples_mean,
+            nbr_samples_median = nbr_samples_median,
             t_func = t_func, noise_model = noise_model, msf = msf, b = b),
         ham_param_func_list)
 end
 
 function get_ensemble_average_sv_params_settings(;
-        settings, ham_param_func_list, nbr_samples, t_func,
+        settings, ham_param_func_list, nbr_samples_mean, nbr_samples_median = 1, t_func,
         noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     sv_dict = Dict{Tuple{Int, Int}, Vector{Vector{Float64}}}()
 
@@ -170,7 +183,8 @@ function get_ensemble_average_sv_params_settings(;
         sv_dict[(setting[1],
             setting[2])] = get_ensemble_average_sv_params(
             nbr_dots_res = setting[1], qn_res = setting[2],
-            ham_param_func_list = ham_param_func_list, nbr_samples = nbr_samples,
+            ham_param_func_list = ham_param_func_list,
+            nbr_samples_mean = nbr_samples_mean, nbr_samples_median = nbr_samples_median,
             t_func = t_func, noise_model = noise_model, msf = msf, b = b)
     end
     return sv_dict
@@ -231,24 +245,29 @@ function get_ensemble_average_res_qn(;
     return ens_avg_dict
 end
 
-function get_ensemble_average_sv_qn(; nbr_dots_res, ham_param_funcs, nbr_samples, t_func,
+function get_ensemble_average_sv_qn(; nbr_dots_res, ham_param_funcs, nbr_samples_mean,
+        nbr_samples_median = 1, t_func,
         noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
-    G_avg = get_ensemble_average_qn(
-        nbr_dots_res = nbr_dots_res, ham_param_funcs = ham_param_funcs,
-        nbr_samples = nbr_samples, t_func = t_func,
-        noise_model = noise_model, msf = msf, b = b)
-    return [singular_values_fromG(G) for G in G_avg]
+    sv_repeats = map(1:nbr_samples_median) do _
+        G_avg = get_ensemble_average_qn(
+            nbr_dots_res = nbr_dots_res, ham_param_funcs = ham_param_funcs,
+            nbr_samples = nbr_samples_mean, t_func = t_func,
+            noise_model = noise_model, msf = msf, b = b)
+        [singular_values_fromG(G) for G in G_avg]
+    end
+    # one sv vector per qn: median each qn independently across the repeats
+    return [median_sv([rep[i] for rep in sv_repeats]) for i in eachindex(sv_repeats[1])]
 end
 
 function get_ensemble_average_sv_res_qn(;
-        nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
+        nbr_dots_res_list, ham_param_funcs, nbr_samples_mean, nbr_samples_median = 1, t_func,
         noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147)
     sv_dict = Dict{Int, Vector{Vector{Float64}}}()
     for nbr_dots_res in nbr_dots_res_list
         sv_dict[nbr_dots_res] = get_ensemble_average_sv_qn(
             nbr_dots_res = nbr_dots_res, ham_param_funcs = ham_param_funcs,
-            nbr_samples = nbr_samples, t_func = t_func,
-            noise_model = noise_model, msf = msf, b = b)
+            nbr_samples_mean = nbr_samples_mean, nbr_samples_median = nbr_samples_median,
+            t_func = t_func, noise_model = noise_model, msf = msf, b = b)
     end
     return sv_dict
 end
@@ -257,11 +276,12 @@ end
 
 "Singular values per noise model: noise_model => (nbr_dots_res => [sv for each qn])."
 function get_ensemble_average_sv_res_qn_noise(;
-        noise_models, nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
+        noise_models, nbr_dots_res_list, ham_param_funcs, nbr_samples_mean,
+        nbr_samples_median = 1, t_func,
         msf = QDELM.ChargeMeasurements01, b = 0.0147)
     return Dict(
         noise_model => get_ensemble_average_sv_res_qn(;
-            nbr_dots_res_list, ham_param_funcs, nbr_samples, t_func,
-            noise_model, msf, b)
+            nbr_dots_res_list, ham_param_funcs, nbr_samples_mean, nbr_samples_median,
+            t_func, noise_model, msf, b)
     for noise_model in noise_models)
 end
