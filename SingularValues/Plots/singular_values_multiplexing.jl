@@ -6,14 +6,15 @@ function plot_sv_qn!(gl, ens_sv_res, sv_func; title = "",
     ax = Axis(gl[1, 1], xlabel = "Ancilla electrons relative to half filling",
         ylabel = ylabel, title = title, xscale = identity, yscale = log10)
     xmax = 0
-    for nbr_dots_res in sort(collect(keys(ens_sv_res)))
-        sv_list = ens_sv_res[nbr_dots_res]
-        avg_sv = sv_func.(sv_list)
-        x_vals = range(-length(avg_sv)÷2, length(avg_sv) ÷ 2, length = length(avg_sv))
-        scatter!(ax, x_vals, avg_sv, markersize = 8,
+    for (i, nbr_dots_res) in enumerate(sort(collect(keys(ens_sv_res))))
+        med, lo, hi = sv_band(ens_sv_res[nbr_dots_res], sv_func)
+        x_vals = range(-length(med)÷2, length(med) ÷ 2, length = length(med))
+        c = Makie.wong_colors()[mod1(i, 7)]
+        band!(ax, x_vals, lo, hi, color = (c, 0.2))
+        scatter!(ax, x_vals, med, markersize = 8, color = c,
             label = "Ancilla dots: $nbr_dots_res")
-        lines!(ax, x_vals, avg_sv)
-        xmax = max(xmax, length(avg_sv)÷2)
+        lines!(ax, x_vals, med, color = c)
+        xmax = max(xmax, length(med)÷2)
     end
     ax.xticks = (-xmax):xmax
     axislegend(ax, position = legend_position)

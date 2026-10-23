@@ -1,8 +1,8 @@
 
 function get_symlog_exp(sv_list_setting, sv_func)
-    min_sv = minimum([minimum(filter(sv -> sv > 10^-8, sv_func.(sv_list)))
-                      for sv_list in values(sv_list_setting)])
-    return floor(log10(min_sv))
+    vals = [sv_func(sv) for sv_list in values(sv_list_setting)
+            for sv_repeats in sv_list for sv in sv_repeats]
+    return floor(log10(minimum(filter(>(10^-8), vals))))
 end
 
 function plot_sv_against_param_range!(
@@ -20,12 +20,14 @@ function plot_sv_against_param_range!(
         ylabel = "Singular values", title = title, yscale = Makie.Symlog10(10^symlog_exp),
         yticks = yticks)
     ylims!(ax, ylims[1], ylims[2])
-    for param in sort(collect(keys(sv_list_params)))
-        sv_list = sv_list_params[param]
-        avg_sv = sv_func.(sv_list)
+    # median over the repeats, with an interquartile band showing the sampling spread
+    for (i, param) in enumerate(sort(collect(keys(sv_list_params))))
+        med, lo, hi = sv_band(sv_list_params[param], sv_func)
         label = param isa Tuple ? "res = $(param[1]), qn = $(param[2])" : "$param"
-        scatter!(ax, parameter_range, avg_sv, label = label)
-        lines!(ax, parameter_range, avg_sv)
+        c = Makie.wong_colors()[mod1(i, 7)]
+        band!(ax, parameter_range, lo, hi, color = (c, 0.2))
+        scatter!(ax, parameter_range, med, color = c, label = label)
+        lines!(ax, parameter_range, med, color = c)
     end
 
     hlines!(
@@ -40,9 +42,10 @@ function add_legend_settings!(gl, settings)
     ax = Axis(gl[1, 1])
     hidedecorations!(ax)
     hidespines!(ax)
-    for (res, qn) in settings
-        scatter!(ax, [NaN], [NaN], label = "res = $res, qn = $qn")
-        lines!(ax, [NaN], [NaN])
+    for (i, (res, qn)) in enumerate(settings)
+        c = Makie.wong_colors()[mod1(i, 7)]
+        scatter!(ax, [NaN], [NaN], color = c, label = "res = $res, qn = $qn")
+        lines!(ax, [NaN], [NaN], color = c)
     end
     axislegend(ax, position = :lt)
 end
