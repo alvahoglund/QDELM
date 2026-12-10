@@ -1,4 +1,21 @@
 includet("..\\Plots\\ensemble_average_params.jl")
+includet("..\\Core\\singular_values_multiplexing.jl")
+using JLD2, CairoMakie
+sv_list_setting_t1000 = load("SingularValues\\Data\\sv_list_setting_t_temp1000.jld2", "sv_list_setting_t")
+svlist_setting_t100 = load("SingularValues\\Data\\sv_list_setting_t_temp100.jld2", "sv_list_setting_t")
+svlist_setting_t100_eb5 = load("SingularValues\\Data\\sv_list_setting_t_temp100_eb5.jld2", "sv_list_setting_t")
+parameter_range = load("SingularValues\\Data\\sv_list_setting_t_temp100.jld2", "parameter_range")
+
+fig = Figure(size = (900, 600))
+plot_sv_against_param_range!(fig[1, 1], sv_list_setting_t1000,
+    parameter_range, "Varying t (time = 1000)"; axisledgend = false, xscale = identity, sv_func = minimum)
+plot_sv_against_param_range!(fig[1, 2], svlist_setting_t100,
+    parameter_range, "Varying t (time = 100)"; axisledgend = false, xscale = identity, sv_func = minimum)
+plot_sv_against_param_range!(fig[2, 1], svlist_setting_t100_eb5,
+    parameter_range, "Varying t (time = 100, ϵb = [0, 0, 5])";
+    axisledgend = false, xscale = identity, sv_func = minimum)
+fig
+##
 
 #LOAD DATA
 sv_list_setting_so = load("SingularValues\\Data\\sv_list_setting_so.jld2", "sv_list_setting_so")
@@ -28,6 +45,7 @@ plot_sv_against_param_range!(figssv[3, 2], sv_list_setting_ϵb, parameter_range,
     "Varying ϵb"; axisledgend = false, xscale = identity, sv_func = minimum)
 add_legend_settings!(figssv[1, 3], sort(collect(keys(sv_list_setting_ϵb))))
 figssv
+save("Figures\\ens_sv_params_minimum.png", figssv)
 
 figmean = Figure(size = (900, 600))
 Label(figmean[0, 1:2], "Mean Singular Value of Ensemble Average", fontsize = 20)

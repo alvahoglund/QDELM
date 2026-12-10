@@ -12,7 +12,7 @@ b = 0.0147   # Hilbert–Schmidt ensemble parameter, only used by ShotNoise
 msf = QDELM.ChargeMeasurements01
 
 # Vary SO
-ham_param_func_list_so = [QDELM.random_param_functions(t_so = p)
+ham_param_func_list_so = [QDELM.random_param_functions(t_so = p)x
                           for p in parameter_range]
 @time sv_list_setting_so = get_ensemble_average_sv_params_settings(;
     settings, ham_param_func_list = ham_param_func_list_so,
@@ -25,12 +25,12 @@ save("SingularValues\\Data\\sv_list_setting_so.jld2",
     "t_func", t_func, "noise_model", noise_model, "b", b)
 
 # Vary t
-ham_param_func_list_t = [QDELM.random_param_functions(t = p)
+ham_param_func_list_t = [QDELM.random_param_functions(t = p, ϵb = [0, 0, 5])
                          for p in parameter_range]
 sv_list_setting_t = get_ensemble_average_sv_params_settings(;
     settings, ham_param_func_list = ham_param_func_list_t, nbr_samples_mean,
     nbr_samples_median, t_func, noise_model, msf, b)
-save("SingularValues\\Data\\sv_list_setting_t.jld2",
+save("SingularValues\\Data\\sv_list_setting_t_temp100_eb5.jld2",
     "sv_list_setting_t", sv_list_setting_t,
     "parameter_range", parameter_range, "settings", settings,
     "nbr_samples_mean", nbr_samples_mean, "nbr_samples_median", nbr_samples_median,

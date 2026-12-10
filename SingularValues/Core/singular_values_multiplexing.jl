@@ -203,6 +203,212 @@ function get_ensemble_average_sv_params_settings(;
     return sv_dict
 end
 
+## ======================== 2D parameter sweep =========================
+
+"""
+σ_min of the ensemble average on a 2D grid of two Hamiltonian parameters, one setting at
+a time. Returns `(sv_min, iqr, x_range, y_range)`, where `sv_min[setting]` is a matrix
+indexed `[i, j] = (x_range[i], y_range[j])` and `iqr` is the interquartile spread of
+σ_min across the `nbr_samples_median` repeats (zero when there is only one).
+
+`param_func(x, y)` builds the ParamFunctions for a grid point. The default sweeps t
+against t_so through `random_param_functions`, so the grid matches the 1D panels: the
+value passed is the *upper bound* of the per-bond uniform draw, not a sharp value.
+
+Cost is `length(x_range) * length(y_range) * length(settings)` ensemble averages, so keep
+the grid coarse until a run looks worth refining.
+"""
+function get_ensemble_average_sv_2d(; settings, x_range, y_range,
+        param_func = (x, y) -> QDELM.random_param_functions(t = x, t_so = y),
+        nbr_samples_mean, nbr_samples_median = 1, t_func,
+        noise_model = QDELM.ShotNoise, msf = QDELM.ChargeMeasurements01, b = 0.0147,
+        verbose = true)
+    sv_min = Dict{Tuple{Int, Int}, Matrix{Float64}}()
+    iqr = Dict{Tuple{Int, Int}, Matrix{Float64}}()
+
+    for setting in settings
+        M = zeros(length(x_range), length(y_range))
+        W = zeros(length(x_range), length(y_range))
+        for (i, x) in enumerate(x_range)
+            for (j, y) in enumerate(y_range)
+                reps = get_ensemble_average_sv(;
+                    nbr_dots_res = setting[1], qn_res = setting[2],
+                    ham_param_funcs = param_func(x, y),
+                    nbr_samples_mean = nbr_samples_mean,
+                    nbr_samples_median = nbr_samples_median,
+                    t_func = t_func, noise_model = noise_model, msf = msf, b = b)
+                mins = minimum.(reps)
+                M[i, j] = median(mins)
+                W[i, j] = length(mins) > 1 ?
+                          quantile(mins, 0.75) - quantile(mins, 0.25) : 0.0
+            end
+            verbose && println("  res=$(setting[1]) qn=$(setting[2])  " *
+                               "row $i/$(length(x_range))")
+        end
+        sv_min[setting] = M
+        iqr[setting] = W
+    end
+    return (sv_min = sv_min, iqr = iqr,
+        x_range = collect(x_range), y_range = collect(y_range))
+end
+
+"""
+Spin structure of the reservoir on a 2D parameter grid, ensemble-averaged over draws.
+Uses the same `QDELM.hamiltonians` and `ground_state` as the σ_min pipeline.
+
+`sz`: ⟨S_z⟩ of the reservoir ground state, i.e. the state every sample starts in. With
+ϵb = [0, 0, B] the Zeeman term is B σz / 2 per electron, so for two reservoir electrons
+the ground state is the singlet (0) while the exchange 4t²/U exceeds B and the polarised
+triplet (-1) beyond. The average is minus the fraction of draws starting polarised, so
+its -0.5 contour marks the crossing.
+
+`mixing`: Var(S_z) averaged over all reservoir eigenstates. Spin-orbit coupling only mixes
+opposite-spin levels appreciably near their crossings (mixing ~ (t_so / gap)²), so this
+peaks on opposite-spin level crossings, ground state or excited, weighted by how strongly
+t_so actually couples them. That makes it a better crossing locator than the raw minimum
+gap, which would also pick up same-orbital spin flips (gap = B) that t_so barely couples.
+"""
+function reservoir_spin_2d(; nbr_dots_res, qn_res, x_range, y_range, param_func,
+        nbr_samples = 50)
+    grid = QDELM.generate_grid(2, nbr_dots_res)
+    sys = tight_binding_system(grid, qn_res)
+    Sz = QDELM.to_dense(
+        sum(QDELM.representation(QDELM.σz(c), sys.H_res) for c in grid.res) / 2)
+    Sz2 = Sz * Sz
+    sz = zeros(length(x_range), length(y_range))
+    mixing = zeros(length(x_range), length(y_range))
+    for (i, x) in enumerate(x_range), (j, y) in enumerate(y_range)
+        for _ in 1:nbr_samples
+            hams = QDELM.hamiltonians(grid, param_func(x, y))
+            H = QDELM.representation(hams.res, sys.H_res)
+            ψ = ground_state(H)
+            sz[i, j] += real(ψ' * Sz * ψ) / real(ψ' * ψ)
+            V = eigen(Hermitian(QDELM.to_dense(H))).vectors
+            mixing[i, j] += mean(real(v' * Sz2 * v) - real(v' * Sz * v)^2
+                                 for v in eachcol(V))
+        end
+    end
+    return (sz = sz ./ nbr_samples, mixing = mixing ./ nbr_samples)
+end
+
+"""
+Reservoir level diagram for one Hamiltonian: eigenenergies (ascending), each eigenstate's
+⟨S_z⟩ and Var(S_z), and the spin mixing (mean Var(S_z) over eigenstates, as in
+`reservoir_spin_2d`).
+Meant for sharp, deterministic parameters, where every sample shares the same spectrum.
+"""
+function reservoir_levels(; nbr_dots_res, qn_res, ham_param_funcs)
+    grid = QDELM.generate_grid(2, nbr_dots_res)
+    sys = tight_binding_system(grid, qn_res)
+    Sz = QDELM.to_dense(
+        sum(QDELM.representation(QDELM.σz(c), sys.H_res) for c in grid.res) / 2)
+    hams = QDELM.hamiltonians(grid, ham_param_funcs)
+    F = eigen(Hermitian(QDELM.to_dense(QDELM.representation(hams.res, sys.H_res))))
+    sz = [real(v' * Sz * v) for v in eachcol(F.vectors)]
+    var = [real(v' * Sz * Sz * v) - s^2 for (v, s) in zip(eachcol(F.vectors), sz)]
+    return (energies = F.values, sz = sz, var = var, mixing = mean(var))
+end
+
+"""
+Spectrum of the full system (main dots + reservoir) for one Hamiltonian, which is what
+the dynamics runs on:
+
+`energies`  eigenenergies of H_total (ascending)
+`sz`        total ⟨S_z⟩ of each eigenstate (all dots)
+`weight`    weight of each eigenstate in the initial states e_j ⊗ ψ_res, averaged over the
+            main-dot basis states j (sums to 1). This is which levels the dynamics
+            actually explores: a crossing between levels of ~zero weight cannot matter for
+            σ_min, however it looks in the spectrum.
+`mixing`    Var(S_z) per eigenstate, averaged with those weights.
+"""
+function total_levels(; nbr_dots_res, qn_res, ham_param_funcs, spin_op = :Sz)
+    grid = QDELM.generate_grid(2, nbr_dots_res)
+    sys = tight_binding_system(grid, qn_res)
+    return _total_spectrum(sys, grid, _total_spin_ops(sys, grid), ham_param_funcs; spin_op)
+end
+
+"""
+Total spin operators over all dots, dense on the full Hilbert space: S_z and
+S² = S_x² + S_y² + S_z², each S_α = ½ Σ_i σ_α(i).
+"""
+function _total_spin_ops(sys, grid)
+    S(σ) = QDELM.to_dense(
+        sum(QDELM.representation(σ(c), sys.H_total) for c in grid.total) / 2)
+    Sx, Sy, Sz = S(QDELM.σx), S(QDELM.σy), S(QDELM.σz)
+    return (Sz = Sz, S2 = Sx * Sx + Sy * Sy + Sz * Sz)
+end
+
+"""
+Shared core of `total_levels` and `total_spin_2d`: one Hamiltonian draw. `sz` is always
+⟨S_z⟩ (for colouring levels); `mixing` is the weighted variance of `spin_op` (:Sz or :S2).
+Var(S²) catches singlet-T0 mixing that Var(S_z) misses; Var(S_z) catches mixing inside a
+triplet (e.g. T+ - T0) that Var(S²) misses.
+"""
+function _total_spectrum(sys, grid, ops, ham_param_funcs; spin_op = :Sz)
+    hams = QDELM.hamiltonians(grid, ham_param_funcs)
+    ψres = ground_state(QDELM.representation(hams.res, sys.H_res))
+    ψres = ψres / norm(ψres)
+    F = eigen(Hermitian(QDELM.to_dense(QDELM.representation(hams.total, sys.H_total))))
+    # S² + c S_z with a generic c has distinct eigenvalues for distinct (S, S_z), so this
+    # picks the joint spin eigenbasis inside every exactly degenerate block.
+    V = _resolve_degeneracies(F.values, F.vectors, ops.S2 + 0.1234 * ops.Sz)
+    Ψ0 = QDELM.initial_block(sys.H_main, sys.H_res, sys.H_total, ψres)
+    w = vec(sum(abs2, V' * Ψ0, dims = 2)) ./ size(Ψ0, 2)
+    sz = [real(v' * ops.Sz * v) for v in eachcol(V)]
+    O = spin_op == :S2 ? ops.S2 : ops.Sz
+    var = [real(v' * O * O * v) - real(v' * O * v)^2 for v in eachcol(V)]
+    return (energies = F.values, sz = sz, weight = w, mixing = sum(w .* var))
+end
+
+"""
+Eigenvectors of exactly degenerate levels are arbitrary within their subspace, so any
+spin variance computed from them is basis-dependent there: a singlet and a T0 at the same
+energy can come back as a 50/50 mixture although the Hamiltonian mixes nothing. Rotate
+each degenerate block (levels within `rtol` of the spectrum scale) to the eigenbasis of
+`O` restricted to it. Non-degenerate levels are untouched.
+"""
+function _resolve_degeneracies(E, V, O; rtol = 1e-9)
+    V = copy(V)
+    tol = rtol * max(1.0, maximum(abs, E))
+    i = 1
+    while i ≤ length(E)
+        j = i
+        while j < length(E) && E[j + 1] - E[i] < tol
+            j += 1
+        end
+        if j > i
+            blk = i:j
+            V[:, blk] = V[:, blk] * eigen(Hermitian(V[:, blk]' * O * V[:, blk])).vectors
+        end
+        i = j + 1
+    end
+    return V
+end
+
+"""
+Full-system spin mixing on a 2D parameter grid, ensemble-averaged over draws: Var(S_z)
+(or Var(S²) with `spin_op = :S2`) of each eigenstate of H_total, weighted by that
+eigenstate's weight in the initial states (as in `total_levels`).
+
+Unlike `reservoir_spin_2d`, this includes main-dot electrons moving into reservoir
+orbitals, so it is not blind for an empty reservoir (qn = 0), where the isolated reservoir
+has a single state and no spin mixing at all.
+"""
+function total_spin_2d(; nbr_dots_res, qn_res, x_range, y_range, param_func,
+        nbr_samples = 50, spin_op = :Sz)
+    grid = QDELM.generate_grid(2, nbr_dots_res)
+    sys = tight_binding_system(grid, qn_res)
+    ops = _total_spin_ops(sys, grid)
+    mixing = zeros(length(x_range), length(y_range))
+    for (i, x) in enumerate(x_range), (j, y) in enumerate(y_range)
+        for _ in 1:nbr_samples
+            mixing[i, j] += _total_spectrum(sys, grid, ops, param_func(x, y);
+                spin_op).mixing
+        end
+    end
+    return mixing ./ nbr_samples
+end
+
 ## ======================== Ensemble average with varying qn =========================
 
 function get_ensemble_average_qn(; nbr_dots_res, ham_param_funcs, nbr_samples, t_func,
