@@ -47,14 +47,15 @@ function mse_W_convergence(
         xscale = log10, title = "", N_fit_min = nothing)
     fig = Figure(size = (500, 280))
     ax = Axis(
-        fig[1, 1]; xlabel = L"Number of states $N$", ylabel = "Relative error to theory",
+        fig[1, 1]; xlabel = L"\mathrm{Number of states,} $N$",
+        ylabel = L"\mathrm{Relative \ difference}",
         yscale = log10, xscale, title, xgridvisible = false, ygridvisible = false)
     c_w, c_mse = Makie.wong_colors()[1], Makie.wong_colors()[2]
     vlines!(ax, [size(S, 1)], color = (:black, 0.6), linestyle = :dash)
     scatterlines!(ax, nbr_train_states_list, weight_diff, color = c_w, markersize = 5,
-        label = L"$\frac{\Vert W_X - W_X^\mathrm{theory} \Vert}{\Vert W_X^\mathrm{theory} \Vert}$")
+        label = L"$\frac{\Vert W - W^* \Vert}_F{\Vert W^* \Vert}_F$")
     scatterlines!(ax, nbr_test_states_list, mse_diff, color = c_mse, markersize = 5,
-        label = L"$ \frac{\Vert \mathrm{MSE} - \mathrm{MSE}_\mathrm{theory} \Vert}{\Vert \mathrm{MSE}_\mathrm{theory} \Vert}$")
+        label = L"$ \frac{ \mathrm{MSE} - \mathrm{MSE}^*}{\mathrm{MSE}^*}$")
     if !isnothing(N_fit_min)
         for (N, err, c) in ((nbr_train_states_list, weight_diff, c_w),
             (nbr_test_states_list, mse_diff, c_mse))

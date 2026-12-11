@@ -91,7 +91,7 @@ println("Slope for N ≥ $N_fit_min: weights k = $(round(k_w, digits = 3)), ",
 
 fig_convergence = mse_W_convergence(
     nbr_train_states_list, nbr_test_states_list, weight_diff_train, mse_diff_test, S;
-    title = L"Convergence of $W_X$ and MSE", xscale = log10, N_fit_min)
+    xscale = log10, N_fit_min)
 
 save("Figures/mse_W_convergence.png", fig_convergence)
 
