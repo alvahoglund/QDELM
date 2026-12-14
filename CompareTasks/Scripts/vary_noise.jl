@@ -1,10 +1,6 @@
 includet("..\\..\\EstimateSpin\\Core\\estimate_spin.jl")
 includet("..\\..\\EntanglementDetection\\Core\\entanglement_detection.jl")
 includet("..\\..\\Purity\\Core\\estimate_purity.jl")
-<<<<<<< HEAD
-=======
-includet("..\\Core\\information_matrix.jl")
->>>>>>> 04a48eed90b45c15494f9bf9193319613397892d
 includet("..\\Plots\\vary_noise.jl")
 using JLD2, CairoMakie
 
