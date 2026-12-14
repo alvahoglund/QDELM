@@ -27,9 +27,11 @@ function get_ent_states(nbr_ent_states, H_main, state_names)
         hcat, state_names)
 end
 
-function get_Ω_Y(nbr_ent_states, nbr_sep_states, Hs_main, H_main, state_names)
+function get_Ω_Y(nbr_ent_states, nbr_sep_states, Hs_main, H_main, state_names;
+        product_only = false)
     Ω_ent = get_ent_states(nbr_ent_states, H_main, state_names)
-    Ω_sep = get_sep_states(nbr_sep_states, Hs_main, H_main)
+    Ω_sep = product_only ? get_prod_states(nbr_sep_states, Hs_main, H_main) :
+            get_sep_states(nbr_sep_states, Hs_main, H_main)
     Ω = hcat(Ω_ent, Ω_sep)
     Y = hcat((-1) * ones(1, nbr_ent_states), ones(1, nbr_sep_states))
     perm = randperm(size(Ω, 2))

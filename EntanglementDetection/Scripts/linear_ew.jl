@@ -1,4 +1,4 @@
-using JLD2, QDELM, GLMakie
+using JLD2, QDELM, CairoMakie
 includet("..\\Core\\entanglement_detection.jl")
 includet("..\\Plots\\entanglement_detection.jl")
 ## ================ System ======================
@@ -16,13 +16,15 @@ state_names = [QDELM.singlet]
     Ω_sep_train,
     Ω_train,
     Y_train) = get_Ω_Y(
-    nbr_ent_states_train, nbr_sep_states_train, sys.Hs_main, sys.H_main, state_names)
+    nbr_ent_states_train, nbr_sep_states_train, sys.Hs_main, sys.H_main, state_names;
+    product_only = true)
 
 (Ω_ent_test,
     Ω_sep_test,
     Ω_test,
     Y_test) = get_Ω_Y(
-    nbr_ent_states_test, nbr_sep_states_test, sys.Hs_main, sys.H_main, state_names)
+    nbr_ent_states_test, nbr_sep_states_test, sys.Hs_main, sys.H_main, state_names;
+    product_only = true)
 
 X_train = get_X(S, Ω_train)
 X_test = get_X(S, Ω_test)
@@ -50,21 +52,24 @@ plot_heatmap_W_spin_basis!(fig[1, 1], W_eff)
 fig
 
 ## =============== Plot heatmap with different noise levels ======================
-lew0 = contruct_EW(
+σE1 = 10^-5
+noise1 = ShotNoise(1/(σE1^2), measurementset)
+lew1 = contruct_EW(
     X_train = X_train, Y_train = Y_train, X_test = X_test,
-    Y_test = Y_test, noise = NoNoise())
-Weff0 = effective_weight_matrix(
-    lew0.W, sys.Hs_main, sys.H_main, S, Ω_train, sub_space = false)'
+    Y_test = Y_test, noise = noise1)
+Weff1 = effective_weight_matrix(
+    lew1.W, sys.Hs_main, sys.H_main, S, Ω_train, sub_space = false)'
 
-σE = 10^-5
-noise = ShotNoise(1/(σE^2), measurementset)
+σE2 = 10^-2
+noise2 = ShotNoise(1/(σE2^2), measurementset)
 lew2 = contruct_EW(
     X_train = X_train, Y_train = Y_train, X_test = X_test,
-    Y_test = Y_test, noise = noise)
+    Y_test = Y_test, noise = noise2)
 Weff2 = effective_weight_matrix(
     lew2.W, sys.Hs_main, sys.H_main, S, Ω_train, sub_space = false)'
 
 fig = Figure()
-plot_heatmap_W_spin_basis!(fig[1, 1], Weff0)
-plot_heatmap_W_spin_basis!(fig[1, 2], Weff2)
+plot_heatmap_W_spin_basis!(fig[1, 1], Weff1)
+hm = plot_heatmap_W_spin_basis!(fig[1, 2], Weff2)
+Colorbar(fig[1, 3], hm)
 fig
