@@ -84,3 +84,22 @@ error_results = ["Linear EW" => linear_ew_error, "Nonlinear EW" => nonlinear_ew_
 fig = performance_against_noise_twin(σE_list, mse_results, error_results, σE_threshold)
 save("Figures\\compare_tasks_vary_noise_twin.png", fig)
 fig
+
+## ================ Performance at σE  ======================
+let σE = 1e-2, noise = ShotNoise(1 / σE^2, measurementset)
+    spin_mse = fit_and_evaluate(; spin_data..., noise).mse
+    purity_mse = estimate_purity(purity_data.X_train, purity_data.Y_train,
+        purity_data.X_test, purity_data.Y_test, noise).mse
+    linear_err = 1 - test_EW(; linear_ew_data..., noise,
+        feature_transformation_alg = QDELM.IdentityFeatureTransformation())
+    nonlinear_err = 1 - test_EW(; nonlinear_ew_data..., noise,
+        feature_transformation_alg = QDELM.Polynomial2FeatureTransformation())
+    r(x) = round(x, sigdigits = 3)
+    println("Performance at σE = $σE (raw, normalized)")
+    println("  Spin estimation (mean of 15): MSE = $(r(mean(spin_mse))), ",
+        "$(r(mean(spin_mse ./ spin_var)))")
+    println("  Purity estimation:            MSE = $(r(purity_mse)), ",
+        "$(r(purity_mse / var(purity_data.Y_test)))")
+    println("  Linear EW:      fraction incorrect = $(r(linear_err)), $(r(linear_err / 0.5))")
+    println("  Nonlinear EW:   fraction incorrect = $(r(nonlinear_err)), $(r(nonlinear_err / 0.5))")
+end
